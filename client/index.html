@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gestion des publications</title>
+<style>
+* {box-sizing:border-box}
+body {margin:30px auto;max-width:850px;padding:0 16px;background:#f1f5f8;color:#17314a;font:16px/1.5 system-ui}
+form,article {background:white;padding:20px;border:1px solid #dae4ed;border-radius:12px;margin-bottom:14px}
+input,textarea,button {font:inherit;padding:8px 12px;border-radius:6px}
+input,textarea {display:block;width:100%;margin:4px 0 12px;border:1px solid #adbfcc}
+button {background:#076963;color:white;border:0;cursor:pointer;margin-right:8px}
+button:hover {filter:brightness(.85)}
+button.secondary {background:#eaf0f5;color:#17314a}
+button.delete {background:#fcebec;color:#962038}
+h3 {margin:5px 0;overflow-wrap:anywhere}
+p {white-space:pre-wrap;overflow-wrap:anywhere}
+small {color:#52667b}
+</style>
+</head>
+<body>
+<h1>Gestion des publications</h1>
+<form id="form">
+  <label>Numéro utilisateur<input id="userId" type="number" min="1" value="1" required></label>
+  <label>Titre<input id="title" required></label>
+  <label>Contenu<textarea id="body" rows="3" required></textarea></label>
+  <button id="submitPost">Publier</button>
+  <button type="button" class="secondary" id="cancel" hidden>Annuler</button>
+</form>
+<p role="status" id="message"></p>
+<h2 id="count">Publications</h2>
+<section id="posts"></section>
+<template id="card">
+  <article>
+    <small></small><h3></h3><p></p>
+    <button class="secondary">Modifier</button><button class="delete">Supprimer</button>
+  </article>
+</template>
+<script>
+const api = 'http://localhost:3000/api/posts';
+const element = id => document.getElementById(id);
+let editId = null;
+
+async function request(url, options) {
+  const response = await fetch(url, options);
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error);
+  return data;
+}
+
+function showError(err) {
+  element('message').textContent = err.message;
+}
+
+function resetForm() {
+  editId = null;
+  element('form').reset();
+  element('submitPost').textContent = 'Publier';
+  element('cancel').hidden = true;
+}
+
+async function displayPosts() {
+  const posts = await request(api);
+  element('posts').replaceChildren();
+  element('count').textContent = 'Publications (' + posts.length + ')';
+  for (const post of posts.reverse()) {
+    const card = element('card').content.cloneNode(true);
+    card.querySelector('small').textContent = 'N° ' + post.id + ' · Utilisateur ' + post.userId;
+    card.querySelector('h3').textContent = post.title;
+    card.querySelector('p').textContent = post.body;
+    card.querySelector('.secondary').onclick = () => edit(post.id).catch(showError);
+    card.querySelector('.delete').onclick = () => removePost(post.id).catch(showError);
+    element('posts').append(card);
+  }
+}
+
+async function edit(id) {
+  const post = await request(api + '/' + id);
+  editId = id;
+  element('userId').value = post.userId;
+  element('title').value = post.title;
+  element('body').value = post.body;
+  element('submitPost').textContent = 'Enregistrer';
+  element('cancel').hidden = false;
+  element('message').textContent = '';
+  element('title').focus();
+}
+
+async function removePost(id) {
+  if (!confirm('Supprimer la publication n° ' + id + ' ?')) return;
+  await request(api + '/' + id, {method: 'DELETE'});
+  if (editId === id) resetForm();
+  element('message').textContent = 'Publication supprimée.';
+  await displayPosts();
+}
+
+element('cancel').onclick = resetForm;
+element('form').onsubmit = async event => {
+  event.preventDefault();
+  const post = {
+    userId: Number(element('userId').value),
+    title: element('title').value,
+    body: element('body').value
+  };
+  try {
+    await request(editId ? api + '/' + editId : api, {
+      method: editId ? 'PUT' : 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(post)
+    });
+    element('message').textContent = editId ? 'Publication modifiée.' : 'Publication ajoutée.';
+    resetForm();
+    await displayPosts();
+  } catch (err) {
+    showError(err);
+  }
+};
+displayPosts().catch(showError);
+</script>
+</body>
+</html>
